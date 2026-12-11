@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+/twophase/
+logs/
+.idea
+docs/.obsidian
+firmware/build
+/config.yaml

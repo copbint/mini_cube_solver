@@ -1,0 +1,62 @@
+"""摄像头打开、色块取样。使用固定曝光和白平衡。"""
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+from src.calib import CameraCalib
+from src.errors import RobotError
+
+
+def open_camera(cam: CameraCalib):
+    cap = cv2.VideoCapture(cam.index, cv2.CAP_DSHOW)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)  # DirectShow：手动曝光
+    cap.set(cv2.CAP_PROP_EXPOSURE, -6)
+    cap.set(cv2.CAP_PROP_AUTO_WB, 0)
+    cap.set(cv2.CAP_PROP_WB_TEMPERATURE, 4500)
+    if not cap.isOpened():
+        raise RobotError("打不开摄像头", "检查 USB 摄像头是否插上。标定文件里的 camera.index 从 0 开始试")
+    for _ in range(8):
+        cap.read()
+    return cap
+
+
+def read_frame(cap) -> np.ndarray:
+    ok, frame = cap.read()
+    if not ok or frame is None:
+        raise RobotError("摄像头没有画面", "USB 摄像头读图失败，拔插后再试")
+    return frame
+
+
+def _sample_radius(roi: list[list[int]]) -> int:
+    """取中心点到最近相邻点距离的 45%，作为所有色块的采样半径。"""
+    c = np.array(roi[4], np.float64)
+    pitch = min(np.linalg.norm(c - np.array(roi[i], np.float64)) for i in (1, 3, 5, 7))
+    return int(0.40 * pitch)
+
+
+def sample_boxes(frame: np.ndarray, roi: list[list[int]]):
+    """返回采样方框的左右上下边界，包含边界像素。"""
+    h, w = frame.shape[:2]
+    radius = _sample_radius(roi) if len(roi) == 9 else 0
+    for x, y in roi:
+        x, y = int(x), int(y)
+        yield max(0, x - radius), max(0, y - radius), min(w - 1, x + radius), min(h - 1, y + radius)
+
+
+def sample_bgr(frame: np.ndarray, roi: list) -> list[np.ndarray]:
+    if len(roi) != 9:
+        raise RobotError("色块位置还没标定", "请参照指导完成标定")
+    out = []
+    h, w = frame.shape[:2]
+    if any(not (0 <= int(x) < w and 0 <= int(y) < h) for x, y in roi):
+        raise RobotError("色块位置超出画面", "请重新标定")
+    for left, top, right, bottom in sample_boxes(frame, roi):
+        patch = frame[top:bottom + 1, left:right + 1]
+        if patch.size == 0:
+            raise RobotError("色块位置超出画面", "请重新标定")
+        out.append(np.median(patch.reshape(-1, 3), axis=0))
+    return out

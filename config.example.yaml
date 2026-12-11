@@ -1,0 +1,34 @@
+confirmed: false # 完成实机标定后设为 true，才允许给舵机上电。
+bottom:
+  neg90: 47.0
+  home: 132.0
+  pos90: 220.0
+  overshoot: 10.0 # 一般不用修改
+top:
+  close: 126.0
+  open: 97.0
+  read: 82.0
+  tip: 48.0
+speed: # 舵机速度（度/秒）
+  tip: 50.0 # 一般不用修改
+  spin: 80.0 # 一般不用修改
+  twist: 60.0 # 一般不用修改
+  cover: 60.0 # 翻转盖开合
+wait_after_move_seconds:
+  spin: 0.12 # 一般不用修改
+  twist: 0.15 # 一般不用修改
+  tip: 0.4 # 一般不用修改
+  cover: 0.2 # 一般不用修改
+scramble_moves: 12 # 一般不用修改
+camera:
+  index: 0
+  roi: # 每项为 [x, y]
+    - [890, 484]
+    - [631, 495]
+    - [374, 498]
+    - [865, 281]
+    - [637, 289]
+    - [403, 302]
+    - [844, 112]
+    - [632, 116]
+    - [419, 129]
