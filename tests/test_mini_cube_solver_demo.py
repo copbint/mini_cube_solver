@@ -22,37 +22,39 @@ def _session(camera, *, virtual=True, confirmed=True) -> Session:
 
 def test_empty_tray_is_absent_and_cube_is_present():
     cam = SimCamera()
-    assert not cube_present(cam.read())
+    assert not cube_present(cam.read(), cam.roi)
     cam.pose = Pose.identity()
-    assert cube_present(cam.read())
+    assert cube_present(cam.read(), cam.roi)
 
 
-def test_standby_waits_once_after_detection_without_rechecking(monkeypatch):
+def test_colored_background_above_empty_tray():
+    camera = SimCamera()
+    frame = camera.read()
+    frame[:360] = (150, 120, 0)
+    assert not cube_present(frame, camera.roi)
+
+
+def test_standby_restarts_confirmation_when_cube_disappears(monkeypatch):
     camera = SimCamera()
     session = _session(camera)
     session.servo.attach()
     empty = camera.read()
     camera.pose = Pose.identity()
     present = camera.read()
-    frames = iter((empty, present))
-    delays = []
+    frames = iter((empty, present, empty, present, present, present))
+    seen = []
 
-    def take_cube_during_pause(seconds):
-        delays.append(seconds)
-        camera.pose = None
+    def read():
+        seen.append(next(frames))
+        return seen[-1]
 
-    monkeypatch.setattr(camera, "read", lambda: next(frames))
-    monkeypatch.setattr(session, "pause", take_cube_during_pause)
-    def on_prompt():
-        assert session.servo.position("t") == session.calib.top["read"]
-        assert session.servo.position("b") == session.calib.bottom["home"]
-
-    monkeypatch.setattr(session.dashboard, "waiting_for_cube", on_prompt)
-
+    monkeypatch.setattr(camera, "read", read)
+    monkeypatch.setattr("src.session.time.monotonic", lambda: len(seen))
     session.wait_cube_present()
 
-    assert delays == [2.0]
-    assert camera.pose is None
+    assert len(seen) == 6
+    assert session.servo.position("t") == session.calib.top["read"]
+    assert session.servo.position("b") == session.calib.bottom["home"]
 
 
 def test_sim_stays_on_result_after_one_round(monkeypatch):

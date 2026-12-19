@@ -42,6 +42,7 @@ class Session:
         self.dashboard = ui
         self.calib = calib
         self.virtual = virtual
+        self.roi = camera.roi if virtual else calib.camera.roi
         self.exec = ActionExecutor(servo, calib, self.pause)
         self.pose = Pose.identity()
         self.isClosedEvent = isClosedEvent if isClosedEvent is not None else Event()
@@ -133,18 +134,24 @@ class Session:
         self.exec.bottom_to(0, overshoot=False)
         self.exec.goto_cover("read")
         self.dashboard.waiting_for_cube()
+        since = None
         while True:
             self._check_open()
             frame = self.camera.read()
             self.dashboard.preview(frame)
-            if cube_present(frame):
+            if not cube_present(frame, self.roi):
+                if since is not None:
+                    self.dashboard.waiting_for_cube()
+                    since = None
+                continue
+            if since is None:
+                since = time.monotonic()
                 self.dashboard.cube_detected()
-                self.pause(2.0)
+            elif time.monotonic() - since >= 2.0:
                 return
 
     def scan(self, log: RoundLog) -> str:
-        camera = self.camera if self.virtual else self.calib.camera
-        self.dashboard.scan_started(SCAN_BEFORE, camera.roi)
+        self.dashboard.scan_started(SCAN_BEFORE, self.roi)
         samples = [None] * 54
         for step, seq in enumerate(SCAN_BEFORE):
             n = step + 1
@@ -154,7 +161,7 @@ class Session:
             frame = self._fresh_frame()
             log.save_face(n, frame)
             idxs = up_face_indexes(self.pose.m)
-            bgrs = sample_bgr(frame, camera.roi)
+            bgrs = sample_bgr(frame, self.roi)
             for idx, bgr in zip(idxs, bgrs):
                 samples[idx] = tuple(int(v) for v in bgr)
             self.dashboard.face_captured(n, len(SCAN_BEFORE), step, frame, samples)
@@ -201,7 +208,7 @@ class Session:
             self._check_open()
             frame = self.camera.read()
             self.dashboard.preview(frame)
-            if not cube_present(frame):
+            if not cube_present(frame, self.roi):
                 return
             diff = float(np.mean(np.abs(frame.astype(np.int16) - base.astype(np.int16))))
             if diff > 8.0 * 3:

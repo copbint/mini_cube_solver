@@ -1,14 +1,12 @@
-"""放进托盘的检测：空托盘是暗腔，魔方是亮且饱和的色块面。
-
-旧判据只看亮度标准差，空托盘自身的纹理（~26）就能过线（阈值 12），导致没放魔方也开扫。
-现判据：高饱和像素占比，或「够亮且够花」（覆盖白面朝上的情况）。
-"""
+"""检测托盘中的魔方和画面静止状态。"""
 from __future__ import annotations
 
 import time
 
 import cv2
 import numpy as np
+
+from src.vision_io import sample_bgr
 
 
 def _crop_center(frame: np.ndarray) -> np.ndarray:
@@ -18,7 +16,11 @@ def _crop_center(frame: np.ndarray) -> np.ndarray:
     return frame[y0:y1, x0:x1]
 
 
-def cube_present(frame: np.ndarray) -> bool:
+def cube_present(frame: np.ndarray, points: list) -> bool:
+    # 空托盘周围可能有鲜艳的背景，要求至少七个色块位置也足够亮。
+    colors = sample_bgr(frame, points)
+    if sum(max(color) > 60 for color in colors) < 7:
+        return False
     roi = _crop_center(frame)
     if roi.size == 0:
         return False
