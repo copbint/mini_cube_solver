@@ -9,6 +9,7 @@ from PySide6.QtGui import QFont, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QWidget
 
 from .dashboard import H, W, Dashboard
+from .cube_view import draw_cube
 from .session import run_session
 
 
@@ -28,13 +29,13 @@ class DashboardWindow(QWidget):
     """
     @Slot(object)
     def set_dashboard(self, dashboard: Dashboard) -> None:
+        self.dashboard = dashboard
         image = dashboard.render()
         rgb = QImage(image.tobytes(), W, H, W * 3, QImage.Format.Format_RGB888)
         self.canvas = QPixmap.fromImage(rgb)
         self.started, self.finished = dashboard.t_start, dashboard.t_end
         if self.started is not None and self.finished is None:
-            if not self.timer.isActive():
-                self.timer.start(100)
+            self.timer.start(30 if dashboard.motion else 100)
         else:
             self.timer.stop()
         self.update()
@@ -48,6 +49,8 @@ class DashboardWindow(QWidget):
         painter.translate((self.width() - W * scale) / 2, (self.height() - H * scale) / 2)
         painter.scale(scale, scale)
         painter.drawPixmap(0, 0, self.canvas)
+        if self.dashboard.orientation is not None:
+            draw_cube(painter, self.dashboard)
         if self.started is not None:
             elapsed = (self.finished or time.time()) - self.started
             font = QFont("Microsoft YaHei")

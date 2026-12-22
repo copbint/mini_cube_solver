@@ -166,7 +166,7 @@ class Session:
         if self.virtual and state != self.pose.state:
             raise RobotError("模拟识别和模型不一致", "内部错误")
         self.pose.state = state
-        self.dashboard.cube_recognized(state, dict(zip("URFDLB", result.display_bgr())))
+        self.dashboard.cube_recognized(self.pose, dict(zip("URFDLB", result.display_bgr())))
         return state
 
     def act(self, state: str) -> tuple[str, list[str], list[tuple[str, str]]]:
@@ -218,12 +218,13 @@ class Session:
 
         def on_atom(kind: str, arg: str) -> None:
             self.pose.apply_one(kind, arg)
-            self.dashboard.cube_moved(self.pose.state)
+            self.dashboard.cube_moved(self.pose)
 
         try:
             self.exec.run(
                 seq, on_atom=on_atom,
                 on_step_start=lambda offset: self.dashboard.action_started(step, offset),
+                on_motion=self.dashboard.start_motion if self.dashboard.state else None,
             )
         finally:
             self.dashboard.sequence_finished()

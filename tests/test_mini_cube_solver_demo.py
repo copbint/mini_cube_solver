@@ -101,6 +101,11 @@ def test_sim_stays_on_result_after_one_round(monkeypatch):
     assert first_scan.progress == 0 and all(color is None for color in first_scan.facelet_bgr)
     assert len(first_scan.fsr_steps) == 6
     assert any(view.moves and view.action_offset is not None for view in views)
+    animated = [view for view in views if view.motion]
+    assert {view.motion[0] for view in animated} == {"T", "S", "W"}
+    assert all(view.frame is None and not view.roi for view in animated)
+    assert views[-1].motion is None
+    assert (views[-1].orientation == session.pose.m).all()
     assert views[-1].progress == 1 and views[-1].action_offset is None
     assert views[-1].t_end is not None
 

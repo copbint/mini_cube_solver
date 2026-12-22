@@ -8,7 +8,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .cube_status_manager import FACES
+from .cube_status_manager import FACES, Pose
 from .vision_io import sample_boxes
 
 W, H = 1600, 900
@@ -44,13 +44,15 @@ class Dashboard:
         self._next_preview = 0.0
         self.colors = dict(DEFAULT_COLORS)
         self.frame: np.ndarray | None = None
-        self.roi: list[list[int]] = []
-        self.heading = "src"
+        self.heading = "魔方机器人"
         self._reset_round()
         self.title = "准备就绪"
         self.subtitle = ""
 
     def _reset_round(self) -> None:
+        self.roi: list[list[int]] = []
+        self.orientation = None
+        self.motion = None
         self.state: str | None = None
         self.moves: list[str] = []
         self.fsr_steps: list[tuple[str, str]] = []
@@ -91,8 +93,11 @@ class Dashboard:
         self.progress = n / total
         self.status("扫描魔方", f"已拍摄 {n}/{total} 面")
 
-    def cube_recognized(self, state: str, colors: dict[str, tuple[int, int, int]]) -> None:
-        self.state = state
+    def cube_recognized(self, pose: Pose, colors: dict[str, tuple[int, int, int]]) -> None:
+        self.frame = None
+        self.roi = []
+        self.state = pose.state
+        self.orientation = pose.m
         self.colors.update(colors)
         self.facelet_bgr = None
 
@@ -101,17 +106,35 @@ class Dashboard:
         self.fsr_steps = steps
         self.move_idx = -1
         self.progress = 0.0
-        title = "还原中" if mode == "solve" else "魔方已经还原，打乱魔方中"
-        self.status(title)
+        self.mode = "还原" if mode == "solve" else "打乱"
+        self.status(self.mode + "中")
 
     def action_started(self, step: int, offset: int) -> None:
         self.move_idx = step
         self.action_offset = offset
+        if not self.moves:
+            self.refresh()
+            return
+        move, seq = self.fsr_steps[step]
+        if not move:
+            self.status("托盘归位")
+            return
+        face = dict(zip(FACES, "上右前下左后"))[move[0]]
+        turn = {"1": "顺时针 90°", "2": "旋转 180°", "3": "逆时针 90°"}[move[1]]
+        action = {"T": "翻转魔方", "S": "旋转托盘", "W": "拧动底层"}[seq[offset]]
+        self.status(f"{self.mode}中  {self.move_idx + 1} / {len(self.moves)} 步",
+                    f"{move}   {face}面{turn}     ·     {action}")
+
+    def start_motion(self, kind: str, arg: str, seconds: float) -> None:
+        self.motion = (kind, arg, time.monotonic(), seconds)
         self.refresh()
 
-    def cube_moved(self, state: str) -> None:
+    def cube_moved(self, pose: Pose) -> None:
         if self.state is not None:
-            self.state = state
+            self.state = pose.state
+            self.orientation = pose.m
+            self.motion = None
+            self.refresh()
 
     def sequence_finished(self) -> None:
         self.action_offset = None
@@ -133,6 +156,7 @@ class Dashboard:
             self.status("打乱完成", "拿起再放回去，看我还原它")
 
     def show_error(self, title: str, hint: str) -> None:
+        self.motion = None
         self.t_end = time.time()
         self.sequence_finished()
         self.status(title, f"{hint}。处理后重启程序")
@@ -176,7 +200,7 @@ class Dashboard:
                 box = (ox + int(left * sx), oy + int(top * sy),
                        ox + int(right * sx), oy + int(bottom * sy))
                 d.rectangle(box, outline=ACCENT[::-1], width=2)
-        else:
+        elif self.orientation is None:
             d.rectangle(cam_box, outline=(50, 55, 60), width=2)
 
         net_left, net_top = cam_box[2] + 20, 95
@@ -184,11 +208,11 @@ class Dashboard:
         self._draw_net(d, net_left, net_top, cell)
         d.text((30, 25), self.heading, font=FONTS[34], fill=(255, 255, 255))
         d.text((30, 560), self.title, font=FONTS[64], fill=(60, 190, 255))
-        d.text((30, 650), self.subtitle, font=FONTS[26], fill=(200, 200, 200))
+        d.text((30, 645), self.subtitle, font=FONTS[34 if self.moves else 26], fill=(200, 200, 200))
         pct_text = ""
         if self.moves:
             pct = int(round(min(1.0, max(0.0, self.progress)) * 100))
-            pct_text = f"还原进度 {pct}%"
+            pct_text = f"{self.mode}进度 {pct}%"
         if self.stats and pct_text:
             d.text((30, 865), self.stats + "  ", font=FONTS[20], fill=(160, 160, 160))
             off = d.textlength(self.stats + "  ", font=FONTS[20])
@@ -252,6 +276,8 @@ class Dashboard:
         self.publish(snapshot)
 
     def preview(self, frame: np.ndarray) -> None:
+        if self.orientation is not None:
+            return
         self.frame = frame
         now = time.monotonic()
         if now >= self._next_preview:
