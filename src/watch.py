@@ -6,7 +6,7 @@ import time
 import cv2
 import numpy as np
 
-from src.vision_io import sample_bgr
+from src.vision_io import cell_pitch, check_roi
 
 
 def _crop_center(frame: np.ndarray) -> np.ndarray:
@@ -16,22 +16,43 @@ def _crop_center(frame: np.ndarray) -> np.ndarray:
     return frame[y0:y1, x0:x1]
 
 
+def _has_seam(patch: np.ndarray) -> bool:
+    # 沿每一行找最明显的颜色跳变，同色块间的阴影或高光也算接缝。
+    smooth = cv2.blur(patch, (5, 5))
+    step = max(1, patch.shape[1] // 10)
+    diff = cv2.absdiff(smooth[:, step:], smooth[:, :-step])
+    return np.median(diff.max(axis=(1, 2))) >= 12
+
+
 def cube_present(frame: np.ndarray, points: list) -> bool:
-    # 空托盘周围可能有鲜艳的背景，要求至少七个色块位置也足够亮。
-    colors = sample_bgr(frame, points)
-    if sum(max(color) > 60 for color in colors) < 7:
+    check_roi(frame, points)
+    grid = np.array(points, dtype=int).reshape(3, 3, 2)
+    radius = max(2, int(cell_pitch(points) / 5))
+
+    def patch(x, y):
+        return frame[max(0, y - radius):y + radius, max(0, x - radius):x + radius]
+
+    # 色块中心应足够亮，且各颜色通道的波动都很小。
+    uniform = 0
+    for x, y in grid.reshape(-1, 2):
+        mean, std = cv2.meanStdDev(patch(x, y))
+        if mean.max() > 60 and std.max() < 12:
+            uniform += 1
+    if uniform < 7:
         return False
-    roi = _crop_center(frame)
-    if roi.size == 0:
-        return False
-    hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
-    s = hsv[:, :, 1].astype(np.int16)
-    v = hsv[:, :, 2].astype(np.int16)
-    sat_frac = float(((s > 80) & (v > 60)).mean())
-    if sat_frac >= 0.45:
-        return True
-    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-    return float(v.mean()) >= 140.0 and float(gray.std()) >= 12.0
+
+    # 在相邻中心的中点附近找接缝，横、纵方向各有六处。
+    for vertical in (False, True):
+        rows = grid.swapaxes(0, 1) if vertical else grid
+        midpoints = (rows[:, :-1] + rows[:, 1:]) // 2
+        seams = 0
+        for x, y in midpoints.reshape(-1, 2):
+            area = patch(x, y)
+            if _has_seam(cv2.transpose(area) if vertical else area):
+                seams += 1
+        if seams < 4:
+            return False
+    return True
 
 
 class Stillness:

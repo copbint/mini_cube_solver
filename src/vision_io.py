@@ -31,29 +31,32 @@ def read_frame(cap) -> np.ndarray:
     return frame
 
 
-def _sample_radius(roi: list[list[int]]) -> int:
-    """取中心点到最近相邻点距离的 45%，作为所有色块的采样半径。"""
+def cell_pitch(roi: list[list[int]]) -> float:
+    """中心点到最近相邻点的距离。"""
     c = np.array(roi[4], np.float64)
-    pitch = min(np.linalg.norm(c - np.array(roi[i], np.float64)) for i in (1, 3, 5, 7))
-    return int(0.40 * pitch)
+    return min(np.linalg.norm(c - roi[i]) for i in (1, 3, 5, 7))
 
 
 def sample_boxes(frame: np.ndarray, roi: list[list[int]]):
     """返回采样方框的左右上下边界，包含边界像素。"""
     h, w = frame.shape[:2]
-    radius = _sample_radius(roi) if len(roi) == 9 else 0
+    radius = int(0.40 * cell_pitch(roi)) if len(roi) == 9 else 0
     for x, y in roi:
         x, y = int(x), int(y)
         yield max(0, x - radius), max(0, y - radius), min(w - 1, x + radius), min(h - 1, y + radius)
 
 
-def sample_bgr(frame: np.ndarray, roi: list) -> list[np.ndarray]:
+def check_roi(frame: np.ndarray, roi: list) -> None:
     if len(roi) != 9:
         raise RobotError("色块位置还没标定", "请参照指导完成标定")
-    out = []
     h, w = frame.shape[:2]
     if any(not (0 <= int(x) < w and 0 <= int(y) < h) for x, y in roi):
         raise RobotError("色块位置超出画面", "请重新标定")
+
+
+def sample_bgr(frame: np.ndarray, roi: list) -> list[np.ndarray]:
+    check_roi(frame, roi)
+    out = []
     for left, top, right, bottom in sample_boxes(frame, roi):
         patch = frame[top:bottom + 1, left:right + 1]
         if patch.size == 0:

@@ -34,14 +34,32 @@ def test_colored_background_above_empty_tray():
     assert not cube_present(frame, camera.roi)
 
 
-def test_standby_restarts_confirmation_when_cube_disappears(monkeypatch):
+def test_bright_background_and_one_way_stripes_are_absent():
+    camera = SimCamera()
+    frame = camera.read()
+    frame[:] = (80, 150, 90)
+    assert not cube_present(frame, camera.roi)
+    frame[:, 568:576] = frame[:, 704:712] = 0
+    assert not cube_present(frame, camera.roi)
+
+
+def test_grid_with_textured_centers_is_absent():
+    camera = SimCamera()
+    camera.pose = Pose.identity()
+    frame = camera.read()
+    for x, y in camera.roi:
+        frame[y-25:y+25:2, x-25:x+25] = 0
+    assert not cube_present(frame, camera.roi)
+
+
+def test_standby_accepts_first_quiet_cube_frame(monkeypatch):
     camera = SimCamera()
     session = _session(camera)
     session.servo.attach()
     empty = camera.read()
     camera.pose = Pose.identity()
     present = camera.read()
-    frames = iter((empty, present, empty, present, present, present))
+    frames = iter((empty, empty, present, present))
     seen = []
 
     def read():
@@ -49,10 +67,10 @@ def test_standby_restarts_confirmation_when_cube_disappears(monkeypatch):
         return seen[-1]
 
     monkeypatch.setattr(camera, "read", read)
-    monkeypatch.setattr("src.session.time.monotonic", lambda: len(seen))
+    monkeypatch.setattr("src.session.time.monotonic", lambda: 0.0)
     session.wait_cube_present()
 
-    assert len(seen) == 6
+    assert len(seen) == 4
     assert session.servo.position("t") == session.calib.top["read"]
     assert session.servo.position("b") == session.calib.bottom["home"]
 

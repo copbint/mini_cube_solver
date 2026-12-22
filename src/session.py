@@ -134,20 +134,14 @@ class Session:
         self.exec.bottom_to(0, overshoot=False)
         self.exec.goto_cover("read")
         self.dashboard.waiting_for_cube()
-        since = None
+        still = Stillness()
         while True:
             self._check_open()
             frame = self.camera.read()
             self.dashboard.preview(frame)
-            if not cube_present(frame, self.roi):
-                if since is not None:
-                    self.dashboard.waiting_for_cube()
-                    since = None
-                continue
-            if since is None:
-                since = time.monotonic()
+            quiet, _ = still.update(frame, 8.0)
+            if quiet and cube_present(frame, self.roi):
                 self.dashboard.cube_detected()
-            elif time.monotonic() - since >= 2.0:
                 return
 
     def scan(self, log: RoundLog) -> str:
