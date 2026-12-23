@@ -191,26 +191,24 @@ class Session:
         return mode, moves, steps
 
     def finish(self, mode: str, elapsed: float) -> None:
-        self.exec.goto_cover("open")
+        # 取走和放入都要在采样点标定时的拍照位判断。
+        self.exec.goto_cover("open" if self.virtual else "read")
         self.dashboard.round_finished(mode, elapsed, take_cube=not self.virtual)
         if not self.virtual:
             self._wait_until_taken()
 
     def _wait_until_taken(self) -> None:
-        base = self._fresh_frame()
-        changed = False
+        self._fresh_frame()
         still = Stillness()
         while True:
             self._check_open()
             frame = self.camera.read()
             self.dashboard.preview(frame)
-            if not cube_present(frame, self.roi):
-                return
-            diff = float(np.mean(np.abs(frame.astype(np.int16) - base.astype(np.int16))))
-            if diff > 8.0 * 3:
-                changed = True
+            if cube_present(frame, self.roi):
+                still = Stillness()
+                continue
             quiet, dur = still.update(frame, 8.0)
-            if changed and quiet and dur >= 1.0:
+            if quiet and dur >= 0.5:
                 return
 
     def play(self, seq: str, step: int) -> None:

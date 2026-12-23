@@ -78,6 +78,38 @@ def test_standby_waits_four_seconds_after_detecting_cube(monkeypatch):
     assert session.servo.position("b") == session.calib.bottom["home"]
 
 
+def test_next_round_requires_stable_empty_tray_then_replacement(monkeypatch):
+    camera = SimCamera()
+    session = _session(camera, virtual=False)
+    session.roi = camera.roi
+    session.servo.attach()
+    empty = camera.read()
+    camera.pose = Pose.identity()
+    cube = camera.read()
+    # 短暂漏检后魔方还在，直到最后连续四帧空托盘才算取走。
+    frames = iter([cube, empty, empty, cube, cube, empty, empty, empty, empty])
+    monkeypatch.setattr(session, "_fresh_frame", lambda: cube)
+    now = 0.0
+
+    def read():
+        nonlocal now
+        now += 0.25
+        return next(frames)
+
+    monkeypatch.setattr(camera, "read", read)
+    monkeypatch.setattr("src.watch.time.monotonic", lambda: now)
+    session.finish("solve", 10)
+    assert session.exec.cover == "read"
+    assert next(frames, None) is None
+
+    frames = iter([empty, empty, cube, cube])
+    waits = []
+    monkeypatch.setattr(session, "pause", waits.append)
+    session.wait_cube_present()
+    assert next(frames, None) is None
+    assert waits == [1] * 4
+
+
 def test_sim_stays_on_result_after_one_round(monkeypatch):
     session = _session(SimCamera())
     initial_states = []

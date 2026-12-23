@@ -149,11 +149,11 @@ class Dashboard:
             self.stats = f"解法 {len(self.moves)} 步"
             subtitle = f"用时 {elapsed:.0f} 秒"
             if take_cube:
-                subtitle += "。请取走魔方"
+                subtitle += "。请取走魔方，等提示后再放入"
             self.status("还原成功", subtitle)
         else:
             self.stats = f"打乱 {len(self.moves)} 步"
-            self.status("打乱完成", "拿起再放回去，看我还原它")
+            self.status("打乱完成", "请取走魔方，等提示后再放入")
 
     def show_error(self, title: str, hint: str) -> None:
         self.motion = None
