@@ -21,7 +21,7 @@ wait_after_move_seconds:
   cover: 0.2 # 一般不用修改
 scramble_moves: 12 # 一般不用修改
 camera:
-  index: 0
+  name: SHUNCCM
   roi: # 每项为 [x, y]
     - [890, 484]
     - [631, 495]

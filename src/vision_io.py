@@ -3,13 +3,27 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
+from cv2_enumerate_cameras import enumerate_cameras
 
 from src.calib import CameraCalib
 from src.errors import RobotError
 
 
+def camera_index(name: str) -> int:
+    devices = list(enumerate_cameras(cv2.CAP_DSHOW))
+    matches = [d.index for d in devices if d.name == name]
+    if not matches:
+        names = "、".join(d.name for d in devices) or "无"
+        raise RobotError(f"找不到摄像头 {name}", f"请检查 USB 连接和 camera.name。当前设备：{names}")
+    if len(matches) > 1:
+        raise RobotError(f"有多个摄像头叫 {name}", "请拔掉其他同名摄像头后重试")
+    return matches[0]
+
+
 def open_camera(cam: CameraCalib):
-    cap = cv2.VideoCapture(cam.index, cv2.CAP_DSHOW)
+    cap = cv2.VideoCapture(camera_index(cam.name), cv2.CAP_DSHOW)
+    if not cap.isOpened():
+        raise RobotError(f"打不开摄像头 {cam.name}", "请检查 USB 连接，并关闭占用摄像头的程序")
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
@@ -17,8 +31,6 @@ def open_camera(cam: CameraCalib):
     cap.set(cv2.CAP_PROP_EXPOSURE, -6)
     cap.set(cv2.CAP_PROP_AUTO_WB, 0)
     cap.set(cv2.CAP_PROP_WB_TEMPERATURE, 4500)
-    if not cap.isOpened():
-        raise RobotError("打不开摄像头", "检查 USB 摄像头是否插上。标定文件里的 camera.index 从 0 开始试")
     for _ in range(8):
         cap.read()
     return cap

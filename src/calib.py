@@ -13,7 +13,7 @@ PATH = Path(__file__).resolve().parent.parent / "config.yaml"
 
 @dataclass
 class CameraCalib:
-    index: int
+    name: str
     roi: list[list[int]]  # 拍照位 9 个色块中心，顺序见 cube_status_manager.up_face_indexes
 
 

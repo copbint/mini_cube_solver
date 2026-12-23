@@ -1,6 +1,7 @@
 numpy
 scipy
 opencv-python
+cv2-enumerate-cameras
 pillow
 PySide6-Essentials
 pyserial
