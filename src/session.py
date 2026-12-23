@@ -141,7 +141,9 @@ class Session:
             self.dashboard.preview(frame)
             quiet, _ = still.update(frame, 8.0)
             if quiet and cube_present(frame, self.roi):
-                self.dashboard.cube_detected()
+                for seconds in range(4, 0, -1):
+                    self.dashboard.cube_detected(seconds)
+                    self.pause(1)
                 return
 
     def scan(self, log: RoundLog) -> str:

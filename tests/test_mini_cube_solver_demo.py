@@ -52,7 +52,7 @@ def test_grid_with_textured_centers_is_absent():
     assert not cube_present(frame, camera.roi)
 
 
-def test_standby_accepts_first_quiet_cube_frame(monkeypatch):
+def test_standby_waits_four_seconds_after_detecting_cube(monkeypatch):
     camera = SimCamera()
     session = _session(camera)
     session.servo.attach()
@@ -67,10 +67,13 @@ def test_standby_accepts_first_quiet_cube_frame(monkeypatch):
         return seen[-1]
 
     monkeypatch.setattr(camera, "read", read)
+    waits = []
+    monkeypatch.setattr(session, "pause", lambda seconds: waits.append((len(seen), seconds)))
     monkeypatch.setattr("src.session.time.monotonic", lambda: 0.0)
     session.wait_cube_present()
 
     assert len(seen) == 4
+    assert waits == [(4, 1)] * 4
     assert session.servo.position("t") == session.calib.top["read"]
     assert session.servo.position("b") == session.calib.bottom["home"]
 

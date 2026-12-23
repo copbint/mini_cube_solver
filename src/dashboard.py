@@ -72,8 +72,8 @@ class Dashboard:
         self._reset_round()
         self.status("请放入魔方", "放稳后会自己开始")
 
-    def cube_detected(self) -> None:
-        self.status("请放入魔方", "检测到魔方")
+    def cube_detected(self, seconds: int) -> None:
+        self.status("检测到魔方", f"请移开双手，{seconds} 秒后开始扫描")
 
     def scan_started(self, sequences: tuple[str, ...], roi: list[list[int]]) -> None:
         self.t_start = time.time()
