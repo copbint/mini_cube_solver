@@ -16,9 +16,6 @@ class MemoryServo:
         self.halted = False
         self.log: list[tuple[str, float]] = []
 
-    def ping(self) -> str:
-        return "memory"
-
     def attach(self, bottom_deg: float | None = None, top_deg: float | None = None) -> None:
         self.attached = True
 
@@ -67,13 +64,18 @@ class LinkServo:
             out.append((kind, event))
         return out
 
-    def ping(self) -> str:
+    def ping(self) -> tuple[str, int]:
         self.link.send("PING")
         deadline = time.monotonic() + 2.0
         while time.monotonic() < deadline:
             for kind, event in self._drain():
                 if kind == "pong":
-                    return str(event.get("fw", ""))
+                    fw = event.get("fw")
+                    # 旧版固件的 pong 没有编号。
+                    robot_id = event.get("id", 0 if fw == "0.1.0" else None)
+                    if not fw or type(robot_id) is not int or not 0 <= robot_id <= 254:
+                        raise RobotError("控制板编号异常", "请检查固件和机器人编号")
+                    return fw, robot_id
             time.sleep(0.02)
         raise RobotError("控制板无应答", "检查 Nano 的 USB 线是否插紧，电脑是否认出 CH340")
 
@@ -82,12 +84,6 @@ class LinkServo:
         self.attached = True
         time.sleep(2)
         self.link.send(protocol.cmd_attach("b", True, bottom_deg))
-        time.sleep(0.05)
-        self._drain()
-
-    def attach_top(self, top_deg: float | None = None) -> None:
-        self.link.send(protocol.cmd_attach("t", True, top_deg=top_deg))
-        self.attached = True
         time.sleep(0.05)
         self._drain()
 

@@ -5,7 +5,6 @@ import cv2
 import numpy as np
 from cv2_enumerate_cameras import enumerate_cameras
 
-from src.calib import CameraCalib
 from src.errors import RobotError
 
 
@@ -20,10 +19,10 @@ def camera_index(name: str) -> int:
     return matches[0]
 
 
-def open_camera(cam: CameraCalib):
-    cap = cv2.VideoCapture(camera_index(cam.name), cv2.CAP_DSHOW)
+def open_camera(name: str):
+    cap = cv2.VideoCapture(camera_index(name), cv2.CAP_DSHOW)
     if not cap.isOpened():
-        raise RobotError(f"打不开摄像头 {cam.name}", "请检查 USB 连接，并关闭占用摄像头的程序")
+        raise RobotError(f"打不开摄像头 {name}", "请检查 USB 连接，并关闭占用摄像头的程序")
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)

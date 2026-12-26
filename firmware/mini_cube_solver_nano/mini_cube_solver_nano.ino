@@ -13,6 +13,7 @@
  * 串口协议：115200 8N1，文本行命令（\n 结尾），JSON 行应答。
  *
  * 电脑 -> Nano 命令：
+ *   SETID 0..254          保存机器人编号，0 清除编号
  *   PING                  应答 pong（用于测延迟）
  *   VER                   应答固件版本
  *   STATUS                立即输出一条 status
@@ -23,7 +24,7 @@
  *   DETACH <b|t|all>      断信号（舵机失去力矩，可手掰）
  *
  * Nano -> 电脑 事件（均为单行 JSON，"t" 为类型）：
- *   {"t":"pong","fw":"...","up":<毫秒>}
+ *   {"t":"pong","fw":"...","up":<毫秒>,"id":<编号>}
  *   {"t":"ver","fw":"..."}
  *   {"t":"status","fw":"...","up":<毫秒>,"hz":<循环频率>,
  *    "s":{"b":{"att":0|1,"pos":<度>,"tgt":<度>,"spd":<°/s>,"us":<脉宽>,"mov":0|1},
@@ -32,8 +33,12 @@
  *   {"t":"err","msg":"..."}                 命令错误
  */
 #include <Servo.h>
+#include <EEPROM.h>
 
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
+
+// EEPROM[0] 标记本项目，EEPROM[1] 保存编号。0 表示使用默认配置。
+static const uint8_t ID_MARK = 0xA5;
 
 static const uint8_t  PIN_BOTTOM = 9;    // 底部舵机（托盘）
 static const uint8_t  PIN_TOP    = 10;   // 顶部舵机（翻转盖）
@@ -185,10 +190,20 @@ static void handleCommand(String line) {
   verb.toUpperCase();
 
   if (verb == "PING") {
-    char buf[64];
-    snprintf_P(buf, sizeof(buf), PSTR("{\"t\":\"pong\",\"fw\":\"%s\",\"up\":%lu}"),
-               FW_VERSION, (unsigned long)millis());
+    unsigned int id = EEPROM.read(0) == ID_MARK ? EEPROM.read(1) : 0;
+    char buf[72];
+    snprintf_P(buf, sizeof(buf), PSTR("{\"t\":\"pong\",\"fw\":\"%s\",\"up\":%lu,\"id\":%u}"),
+               FW_VERSION, (unsigned long)millis(), id);
     Serial.println(buf);
+  }
+  else if (verb == "SETID") {
+    if (n != 2 || !tok[1].length() || tok[1].length() > 3 ||
+        strspn(tok[1].c_str(), "0123456789") != tok[1].length() || tok[1].toInt() > 254) {
+      emitErr("SETID: expected 0-254");
+      return;
+    }
+    EEPROM.update(1, tok[1].toInt());
+    EEPROM.update(0, ID_MARK);
   }
   else if (verb == "VER") {
     Serial.print(F("{\"t\":\"ver\",\"fw\":\""));

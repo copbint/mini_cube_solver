@@ -1,36 +1,34 @@
 """在摄像头画面上标定 9 个贴纸采样点。"""
 import argparse
-import time
-from contextlib import ExitStack
 
 import cv2
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QImage, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
-from src.action_executor import ActionExecutor
-from src.calib import PATH, Calib
 from src.errors import RobotError
-from src.link import SerialLink
-from src.servo import LinkServo
 from src.vision_io import open_camera, read_frame, sample_boxes
 
 
-def _click_roi(cap, calib: Calib) -> None:
+def roi_yaml(points):
+    return "  roi:\n" + "\n".join(f"    - [{x}, {y}]" for x, y in points)
+
+
+def _click_roi(cap) -> None:
     app = QApplication.instance() or QApplication([])
     dialog = QDialog()
     dialog.setWindowTitle("摄像头标定")
     points: list[list[int]] = []
-    save = QPushButton("保存")
-    save.setEnabled(False)
-    save.clicked.connect(dialog.accept)
+    copy_button = QPushButton("复制采样点")
+    copy_button.setEnabled(False)
+    copy_button.clicked.connect(dialog.accept)
     reset = QPushButton("重新选点")
     reset.setEnabled(False)
 
     def clear_points():
         points.clear()
         reset.setEnabled(False)
-        save.setEnabled(False)
+        copy_button.setEnabled(False)
 
     reset.clicked.connect(clear_points)
 
@@ -60,15 +58,15 @@ def _click_roi(cap, calib: Calib) -> None:
             y = (pos.y() - rect.top()) * self.frame.height() // rect.height()
             points.append([x, y])
             reset.setEnabled(True)
-            save.setEnabled(len(points) == 9)
+            copy_button.setEnabled(len(points) == 9)
 
     preview = Preview()
     layout = QVBoxLayout(dialog)
-    layout.addWidget(QLabel("依次点击 9 个色块中心。"))
+    layout.addWidget(QLabel("请手动将翻转盖调至拍照位，再依次点击 9 个色块中心。"))
     layout.addWidget(preview, 1)
     buttons = QHBoxLayout()
     buttons.addWidget(reset)
-    buttons.addWidget(save)
+    buttons.addWidget(copy_button)
     layout.addLayout(buttons)
     dialog.resize(900, 700)
     dialog.show()
@@ -86,33 +84,20 @@ def _click_roi(cap, calib: Calib) -> None:
         app.processEvents()
     if dialog.result() != QDialog.DialogCode.Accepted:
         return
-    calib.camera.roi = points
-    calib.save()
-    print(f"已写入 {PATH}")
+    app.clipboard().setText(roi_yaml(points))
+    QMessageBox.information(dialog, "已复制", "请在对应配置文件中替换 camera 下的整个 roi 字段（含缩进）。")
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="标定摄像头的 9 个采样点")
-    parser.add_argument("--port", help="Arduino 串口，如 COM5；缺省自动探测")
+    parser = argparse.ArgumentParser(description="手动调好拍照位后，标定摄像头的 9 个采样点")
+    parser.add_argument("--camera", default="SHUNCCM", help="摄像头名称，默认 SHUNCCM")
     args = parser.parse_args(argv)
-
-    calib = Calib.load()
-    if not calib.confirmed:
-        parser.exit(1, "请先完成舵机角度标定，并将 confirmed 设为 true。\n")
-
     try:
-        with ExitStack() as cleanup:
-            cap = open_camera(calib.camera)
-            cleanup.callback(cap.release)
-            link = SerialLink(args.port)
-            cleanup.callback(link.close)
-            link.open()
-            servo = LinkServo(link)
-            servo.ping()
-            cleanup.callback(servo.detach)
-            servo.attach_top(calib.top["open"])
-            ActionExecutor(servo, calib, time.sleep).goto_cover("read")
-            _click_roi(cap, calib)
+        cap = open_camera(args.camera)
+        try:
+            _click_roi(cap)
+        finally:
+            cap.release()
     except RobotError as err:
         parser.exit(1, f"{err.title}。{err.hint}\n")
     except OSError as err:

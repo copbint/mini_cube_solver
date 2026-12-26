@@ -197,7 +197,7 @@ class SimLink:
         parts = cmd.split()
         verb = parts[0]
         if verb == "PING":
-            self._q.append(json.dumps({"t": "pong", "fw": "0.1.0-sim", "up": self._up_ms()}))
+            self._q.append(json.dumps({"t": "pong", "id": 0, "fw": "0.1.0-sim", "up": self._up_ms()}))
         elif verb == "VER":
             self._q.append(json.dumps({"t": "ver", "fw": "0.1.0-sim"}))
         elif verb == "STATUS":

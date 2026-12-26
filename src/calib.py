@@ -1,14 +1,27 @@
 """从 YAML 读取舵机和摄像头标定参数。"""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, fields
+from dataclasses import dataclass, fields
 from pathlib import Path
 from shutil import copyfile
 
 from ruamel.yaml import YAML
-from ruamel.yaml.comments import CommentedSeq
 
-PATH = Path(__file__).resolve().parent.parent / "config.yaml"
+CONFIGS = Path(__file__).resolve().parent.parent / "configs"
+TEMPLATE = CONFIGS / "config.example.yaml"
+
+
+def config_path(robot_id: int) -> Path:
+    if robot_id:
+        path = CONFIGS / f"{robot_id:03d}.yaml"
+        if not path.exists():
+            raise FileNotFoundError(f"缺少 configs/{path.name}，请复制配置模板并完成标定")
+        return path
+
+    path = CONFIGS / "config.yaml"
+    if not path.exists():
+        copyfile(TEMPLATE, path)
+    return path
 
 
 @dataclass
@@ -30,26 +43,8 @@ class Calib:
     def bottom_deg(self, bottom_logical_angle: int) -> float:
         return float({-90: self.bottom["neg90"], 0: self.bottom["home"], 90: self.bottom["pos90"]}[bottom_logical_angle])
 
-    def save(self, path: Path = PATH) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        yaml = YAML()
-        yaml.indent(mapping=2, sequence=4, offset=2)
-        raw = (yaml.load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
-        for key, value in asdict(self).items():
-            if isinstance(value, dict) and isinstance(raw.get(key), dict):
-                raw[key].update({k: v for k, v in value.items() if k not in raw[key] or raw[key][k] != v})
-            elif key not in raw or raw[key] != value:
-                raw[key] = value
-        points = raw["camera"]["roi"]
-        for i, point in enumerate(points):
-            if not isinstance(point, CommentedSeq):
-                points[i] = CommentedSeq(point)
-            points[i].fa.set_flow_style()  # 每个采样点单独一行：[x, y]
-        with path.open("w", encoding="utf-8", newline="\n") as stream:
-            yaml.dump(raw, stream)
-
     @classmethod
-    def load(cls, path: Path = PATH) -> "Calib":
+    def load(cls, path: Path = TEMPLATE) -> "Calib":
         def required(mapping, keys, prefix=""):
             if not isinstance(mapping, dict):
                 raise ValueError(f"{path}: {prefix.rstrip('.') or '配置'}必须是映射")
@@ -58,8 +53,6 @@ class Calib:
                     raise ValueError(f"{path}: 缺少配置值 {prefix}{key}")
             return {key: mapping[key] for key in keys}
 
-        if path == PATH and not path.exists():
-            copyfile(PATH.with_name("config.example.yaml"), path)
         raw = YAML().load(path)
         config = required(raw, [item.name for item in fields(cls)])
         for name, keys in (

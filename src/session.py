@@ -20,7 +20,7 @@ from src.cube_status_manager import (
 from src.servo import LinkServo
 from src.dashboard import Dashboard
 from src.vision import classify
-from src.calib import Calib
+from src.calib import Calib, config_path
 from src.errors import OperatorStop, RobotError
 from src.link import SerialLink, SimLink
 from src.action_executor import ActionExecutor
@@ -95,13 +95,10 @@ class Session:
                 "请参照标定流程进行标定，标定完成后把 confirmed 改成 true",
             )
 
-        self.dashboard.status("开机自检", "正在连接控制板")
-        fw = self.servo.ping()
-
         self.dashboard.status("开机自检", "正在打开摄像头")
         self.dashboard.preview(self.camera.read())
 
-        self.dashboard.status("开机自检", f"舵机上电夹紧（{fw}）")
+        self.dashboard.status("开机自检", "舵机上电夹紧")
         self.servo.attach(self.calib.bottom["home"], self.calib.top["open"])
 
     def one_round(self) -> None:
@@ -253,6 +250,8 @@ def run_session(
     dashboard = Dashboard(publish)
     try:
         _run_robot(dashboard, isClosedEvent, port=port, seed=seed)
+    except RobotError as err:
+        dashboard.show_error(err.title, err.hint)
     except (Exception, SystemExit) as err:
         dashboard.show_error("启动或运行失败", str(err))
         print(err)
@@ -266,35 +265,34 @@ def _run_robot(
     seed: int | None = None,
 ) -> None:
     """初始化真机或模拟器，启动演示会话。"""
-    calib = Calib.load()
     virtual = port is None
-    if virtual:
-        camera = SimCamera()
-        link = SimLink()
-        link.open()
-    else:
-        camera_cap = open_camera(calib.camera)
-
-        class _Cap:
-            def read(self):
-                return read_frame(camera_cap)
-
-            def close(self):
-                camera_cap.release()
-
-        camera = _Cap()
-        try:
-            link = SerialLink(port)
-            link.open()
-        except Exception as err:
-            camera.close()
-            raise SystemExit(f"串口连接失败：{err}") from err
-
-    session = Session(LinkServo(link), camera, ui, calib, virtual=virtual, seed=seed, isClosedEvent=isClosedEvent)
+    link = SimLink() if virtual else SerialLink(port)
     try:
+        link.open()
+        servo = LinkServo(link)
+        if virtual:
+            calib = Calib.load()
+            camera = SimCamera()
+        else:
+            fw, robot_id = servo.ping()
+            path = config_path(robot_id)
+            print(f"固件 {fw}，配置 configs/{path.name}")
+            ui.status("开机自检", f"加载 configs/{path.name}")
+            calib = Calib.load(path)
+            if not calib.confirmed:
+                raise RobotError("标定未完成", f"请完成 configs/{path.name} 标定后将 confirmed 改成 true")
+            camera_cap = open_camera(calib.camera.name)
+
+            class _Cap:
+                def read(self):
+                    return read_frame(camera_cap)
+
+                def close(self):
+                    camera_cap.release()
+
+            camera = _Cap()
+
+        session = Session(servo, camera, ui, calib, virtual=virtual, seed=seed, isClosedEvent=isClosedEvent)
         session.run()
     finally:
-        try:
-            link.close()
-        except Exception:
-            pass
+        link.close()
