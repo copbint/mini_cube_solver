@@ -1,5 +1,6 @@
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 from ruamel.yaml import YAML
 
@@ -8,6 +9,20 @@ from camera_calibrate import roi_yaml
 from src import calib, session
 from src.errors import RobotError
 from src.servo import LinkServo
+from src.vision_io import sample_boxes
+
+
+def test_calibration_boxes_follow_confirmed_points():
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    points = [[x, y] for y in (100, 300, 500) for x in (100, 300, 500)]
+    assert list(sample_boxes(frame, [], [100, 100])) == [(40, 40, 160, 160)]
+    assert list(sample_boxes(frame, points[:1], [10, 10])) == [
+        (40, 40, 160, 160), (0, 0, 70, 70),
+    ]
+    # 鼠标靠近中心点时，已选的框不应缩小。
+    boxes = list(sample_boxes(frame, points[:5], [301, 301]))
+    assert boxes[4] == (220, 220, 380, 380)
+    assert list(sample_boxes(frame, points))[4] == boxes[4]
 
 
 def test_config_selection(tmp_path, monkeypatch):

@@ -34,6 +34,7 @@ def _click_roi(cap) -> None:
 
     class Preview(QWidget):
         frame = QPixmap()
+        hover = None
 
         def image_rect(self):
             size = self.frame.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
@@ -47,8 +48,8 @@ def _click_roi(cap) -> None:
                 painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
                 painter.drawPixmap(self.image_rect(), self.frame)
 
-        def mousePressEvent(self, event):
-            if event.button() != Qt.MouseButton.LeftButton or len(points) == 9 or self.frame.isNull():
+        def image_point(self, event):
+            if len(points) == 9 or self.frame.isNull():
                 return
             rect = self.image_rect()
             pos = event.position().toPoint()
@@ -56,11 +57,26 @@ def _click_roi(cap) -> None:
                 return
             x = (pos.x() - rect.left()) * self.frame.width() // rect.width()
             y = (pos.y() - rect.top()) * self.frame.height() // rect.height()
-            points.append([x, y])
+            return [x, y]
+
+        def mouseMoveEvent(self, event):
+            self.hover = self.image_point(event)
+
+        def leaveEvent(self, event):
+            self.hover = None
+
+        def mousePressEvent(self, event):
+            point = self.image_point(event)
+            if event.button() != Qt.MouseButton.LeftButton or point is None:
+                return
+            points.append(point)
+            self.hover = None
             reset.setEnabled(True)
             copy_button.setEnabled(len(points) == 9)
 
     preview = Preview()
+    preview.setMouseTracking(True)
+    preview.setCursor(Qt.CursorShape.CrossCursor)
     layout = QVBoxLayout(dialog)
     layout.addWidget(QLabel("请手动将翻转盖调至拍照位，再依次点击 9 个色块中心。"))
     layout.addWidget(preview, 1)
@@ -73,10 +89,16 @@ def _click_roi(cap) -> None:
     while dialog.isVisible():
         frame = read_frame(cap)
         view = frame.copy()
-        boxes = sample_boxes(frame, points)
-        for i, ((x, y), (left, top, right, bottom)) in enumerate(zip(points, boxes)):
-            cv2.rectangle(view, (left, top), (right, bottom), (0, 220, 255), 2)
-            cv2.putText(view, str(i + 1), (x + 8, y - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 220, 255), 2)
+        for i, (left, top, right, bottom) in enumerate(sample_boxes(frame, points, preview.hover)):
+            if i == len(points):
+                cv2.rectangle(view, (left, top), (right, bottom), (255, 240, 0), 3)
+                continue
+            x, y = points[i]
+            yellow = (0, 220, 255)
+            cv2.rectangle(view, (left, top), (right, bottom), yellow, 3)
+            cv2.circle(view, (x, y), 8, (0, 0, 0), -1)
+            cv2.circle(view, (x, y), 6, yellow, -1)
+            cv2.putText(view, str(i + 1), (x + 10, y - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, yellow, 2)
         h, w = view.shape[:2]
         image = QImage(view.data, w, h, view.strides[0], QImage.Format.Format_BGR888)
         preview.frame = QPixmap.fromImage(image)

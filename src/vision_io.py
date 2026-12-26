@@ -45,14 +45,15 @@ def read_frame(cap) -> np.ndarray:
 def cell_pitch(roi: list[list[int]]) -> float:
     """中心点到最近相邻点的距离。"""
     c = np.array(roi[4], np.float64)
-    return min(np.linalg.norm(c - roi[i]) for i in (1, 3, 5, 7))
+    return min(np.linalg.norm(c - roi[i]) for i in (1, 3, 5, 7) if i < len(roi))
 
 
-def sample_boxes(frame: np.ndarray, roi: list[list[int]]):
+def sample_boxes(frame: np.ndarray, roi: list[list[int]], hover=None):
     """返回采样方框的左右上下边界，包含边界像素。"""
     h, w = frame.shape[:2]
-    radius = int(0.40 * cell_pitch(roi)) if len(roi) == 9 else 0
-    for x, y in roi:
+    # 标定时，第 5 点是中心。此前按画面高度估算，鼠标位置不参与间距计算。
+    radius = int(0.40 * cell_pitch(roi)) if len(roi) >= 5 else h // 12
+    for x, y in (roi if hover is None else [*roi, hover]):
         x, y = int(x), int(y)
         yield max(0, x - radius), max(0, y - radius), min(w - 1, x + radius), min(h - 1, y + radius)
 
