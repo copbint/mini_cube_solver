@@ -141,7 +141,7 @@ class Session:
             self.dashboard.preview(frame)
             quiet, _ = still.update(frame, 8.0)
             if quiet and cube_present(frame, self.roi):
-                for seconds in range(4, 0, -1):
+                for seconds in range(3, 0, -1):
                     self.dashboard.cube_detected(seconds)
                     self.pause(1)
                 return
