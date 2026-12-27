@@ -246,10 +246,11 @@ class Session:
 
 def run_session(
     publish, isClosedEvent: Event, *, port: str | None = None, seed: int | None = None,
+    exposure: int | None = None,
 ) -> None:
     dashboard = Dashboard(publish)
     try:
-        _run_robot(dashboard, isClosedEvent, port=port, seed=seed)
+        _run_robot(dashboard, isClosedEvent, port=port, seed=seed, exposure=exposure)
     except RobotError as err:
         dashboard.show_error(err.title, err.hint)
     except (Exception, SystemExit) as err:
@@ -263,6 +264,7 @@ def _run_robot(
     *,
     port: str | None = None,
     seed: int | None = None,
+    exposure: int | None = None,
 ) -> None:
     """初始化真机或模拟器，启动演示会话。"""
     virtual = port is None
@@ -281,7 +283,7 @@ def _run_robot(
             calib = Calib.load(path)
             if not calib.confirmed:
                 raise RobotError("标定未完成", f"请完成 configs/{path.name} 标定后将 confirmed 改成 true")
-            camera_cap = open_camera(calib.camera.name)
+            camera_cap = open_camera(calib.camera.name, exposure)
 
             class _Cap:
                 def read(self):

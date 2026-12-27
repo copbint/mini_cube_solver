@@ -60,14 +60,14 @@ class DashboardWindow(QWidget):
             painter.drawText(QRect(W - 320, 15, 290, 78), Qt.AlignmentFlag.AlignRight, f"{elapsed:.1f} s")
 
 
-def run_window(*, port: str | None = None, seed: int | None = None) -> None:
+def run_window(*, port: str | None = None, seed: int | None = None, exposure: int | None = None) -> None:
     app = QApplication([])
     window = DashboardWindow()
     isClosedEvent = Event()
 
     worker = Thread(
         target=run_session, args=(window.changed.emit, isClosedEvent),
-        kwargs={"port": port, "seed": seed}, name="src",
+        kwargs={"port": port, "seed": seed, "exposure": exposure}, name="src",
     )
     window.showMaximized()
     worker.start()

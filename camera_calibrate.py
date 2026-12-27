@@ -99,9 +99,10 @@ def _click_roi(cap) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="手动调好拍照位后，标定摄像头的 9 个采样点")
     parser.add_argument("--camera", default="SHUNCCM", help="摄像头名称，默认 SHUNCCM")
+    parser.add_argument("--exposure", type=int, help="固定曝光，默认 -6，室外强光可试 -9")
     args = parser.parse_args(argv)
     try:
-        cap = open_camera(args.camera)
+        cap = open_camera(args.camera, args.exposure)
         try:
             _click_roi(cap)
         finally:

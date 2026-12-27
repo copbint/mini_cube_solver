@@ -19,19 +19,23 @@ def camera_index(name: str) -> int:
     return matches[0]
 
 
-def open_camera(name: str):
+def open_camera(name: str, exposure: int | None = None):
     cap = cv2.VideoCapture(camera_index(name), cv2.CAP_DSHOW)
     if not cap.isOpened():
         raise RobotError(f"打不开摄像头 {name}", "请检查 USB 连接，并关闭占用摄像头的程序")
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-    cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)  # DirectShow：手动曝光
-    cap.set(cv2.CAP_PROP_EXPOSURE, -6)
+    cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0)  # DirectShow：手动曝光
+    if exposure is None:
+        exposure = -6
+    if not cap.set(cv2.CAP_PROP_EXPOSURE, exposure):
+        print("警告：摄像头未接受手动曝光设置")
     cap.set(cv2.CAP_PROP_AUTO_WB, 0)
     cap.set(cv2.CAP_PROP_WB_TEMPERATURE, 4500)
     for _ in range(8):
         cap.read()
+    print(f"摄像头曝光：设定 {exposure}，驱动回读 {cap.get(cv2.CAP_PROP_EXPOSURE)}")
     return cap
 
 
