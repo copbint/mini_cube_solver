@@ -131,9 +131,11 @@ static void emitDone(Axis& a) {
 // ---------- 运动更新 ----------
 
 static void updateAxes(uint32_t now) {
-  float dt = (now - lastMoveMs) / 1000.0f;
+  uint32_t elapsed = now - lastMoveMs;
+  if (elapsed == 0) return;  // 同一毫秒内只更新一次，避免重复计时
   lastMoveMs = now;
-  if (dt <= 0 || dt > 0.1f) dt = 0.001f;  // 溢出或长时间停顿保护
+  float dt = elapsed / 1000.0f;
+  if (dt > 0.1f) dt = 0.001f;  // 长时间停顿保护
   for (uint8_t i = 0; i < 2; i++) {
     Axis& a = ax[i];
     if (!a.attached) { a.moving = false; continue; }
